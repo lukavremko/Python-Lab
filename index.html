@@ -647,6 +647,19 @@ footer{text-align:center;color:var(--muted);font-size:12px;margin:20px 0 36px}
 }
 .theme-btn:hover{background:#2d405e}
 
+
+/* Homework task steps */
+.homework-step-list{list-style:none;padding:0;margin:12px 0 0;display:grid;gap:8px;counter-reset:hwstep}
+.homework-step-list li{counter-increment:hwstep;display:flex;gap:10px;align-items:flex-start;padding:10px 11px;background:#1b293c;border:1px solid #354760;border-radius:8px;line-height:1.55}
+.homework-step-list li::before{content:counter(hwstep);flex:0 0 24px;height:24px;display:grid;place-items:center;border-radius:50%;background:#6495ED;color:#fff;font-size:12px;font-weight:800;margin-top:1px}
+.homework-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:9px;margin:12px 0}
+.homework-summary .cardtask{padding:10px 12px}
+.homework-card{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.homework-card .details{min-width:0;display:flex;flex-direction:column;gap:4px}
+.homework-card .details small{color:var(--muted)}
+.homework-card .task-status{white-space:nowrap}
+.homework-help{margin-top:12px;border:1px solid #35465f;border-radius:8px;padding:11px 13px;background:#1d2a3d;font-size:13px}
+
 </style>
 </head>
 <body>
@@ -934,7 +947,8 @@ function toDatabaseExercise(e, ownerId){
     starter: e.starter || '',
     stdin: e.stdin || '',
     level: exerciseLevelLabel(e),
-    expectedPreview: isLabPreviewable ? (e.expectedPreview || e.expectedOutput || '') : ''
+    steps: Array.isArray(e.steps) ? e.steps : [],
+    expectedPreview: isLabPreviewable && !isHomeworkExercise(e) ? (e.expectedPreview || e.expectedOutput || '') : ''
   };
   const keys = {
     answers: Array.isArray(e.answers) ? e.answers : [],
@@ -1060,9 +1074,19 @@ function nav(which){
   });
 }
 function isTurtleExercise(e){ return String(e?.id || '').startsWith('turtle'); }
+function isHomeworkExercise(e){
+  const topic = String(e?.topic || '').toLowerCase();
+  const id = String(e?.id || '').toLowerCase();
+  return topic.includes('domača naloga') || /^hw\d+/.test(id);
+}
 function pythonExercisesOnly(){
   return exercises
-    .filter(e => !String(e.id || '').toLowerCase().startsWith('sql'))
+    .filter(e => !String(e.id || '').toLowerCase().startsWith('sql') && !isHomeworkExercise(e))
+    .sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0));
+}
+function homeworkExercisesOnly(){
+  return exercises
+    .filter(e => !String(e.id || '').toLowerCase().startsWith('sql') && isHomeworkExercise(e))
     .sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0));
 }
 function updateProgress(){
@@ -1232,6 +1256,7 @@ function backToPythonTopics(){ selectedTopic = null; renderBank(); }
 function backFromExercise(){
   if(activeNavContext.mode === 'mixed'){ showMixedLab(); return; }
   if(activeNavContext.mode === 'turtle'){ showTurtleExercises(); return; }
+  if(activeNavContext.mode === 'tasks'){ showTasks(); return; }
   showBank(true);
 }
 
@@ -1245,7 +1270,7 @@ function completionHtml(id){
   const ids = getContextIds(id);
   const idx = ids.indexOf(id);
   const hasNext = idx >= 0 && idx < ids.length - 1;
-  const backLabel = activeNavContext.mode === 'mixed' ? 'Mešani izzivi' : (activeNavContext.mode === 'turtle' ? 'Vaje Turtle' : 'Nazaj na temo');
+  const backLabel = activeNavContext.mode === 'mixed' ? 'Mešani izzivi' : (activeNavContext.mode === 'turtle' ? 'Vaje Turtle' : (activeNavContext.mode === 'tasks' ? 'Domače naloge' : 'Nazaj na temo'));
   return `<div class="row" style="margin-top:10px">
     <button onclick="nextExercise('${esc(id)}')">${hasNext ? 'Naslednja vaja →' : 'Konec teme · ' + backLabel}</button>
     <button class="ghost" onclick="backFromExercise()">${backLabel}</button>
@@ -1326,7 +1351,7 @@ function renderGuideShell(e, defaultNote){
       <div class="guide-tabs" role="tablist">
         <button type="button" class="guide-tab-btn active" id="gtab-task" onclick="switchGuideTab('${esc(e.id)}','task')">▣ Vaja</button>
         <button type="button" class="guide-tab-btn" id="gtab-hint" onclick="switchGuideTab('${esc(e.id)}','hint')">💡 Namig</button>
-        <button type="button" class="guide-tab-btn" id="gtab-sol" onclick="switchGuideTab('${esc(e.id)}','sol')">${unlocked ? '‹/› Rešitev' : `🔒 Rešitev (${att}/5)`}</button>
+        <button type="button" class="guide-tab-btn" id="gtab-sol" onclick="switchGuideTab('${esc(e.id)}','sol')">${isHomeworkExercise(e) ? (unlocked ? '📘 Razlaga' : `🔒 Razlaga (${att}/5)`) : (unlocked ? '‹/› Rešitev' : `🔒 Rešitev (${att}/5)`)}</button>
       </div>
       <div class="guide-body" id="guideBody">
         ${renderGuideTabContent(e, 'task', defaultNote)}
@@ -1349,6 +1374,10 @@ function renderGuideTabContent(e, tab, defaultNote=''){
       <h2>${esc(e.title)}</h2>
       <h3>Navodila</h3>
       <p>${fmtText(e.prompt)}</p>
+      ${Array.isArray(e.steps) && e.steps.length ? `
+        <h3>Koraki</h3>
+        <ol class="homework-step-list">${e.steps.map(step => `<li><span>${fmtText(step)}</span></li>`).join('')}</ol>
+      ` : ''}
       ${stdinNote}
       <div class="guide-note">
         <b>Kako začeti?</b>
@@ -1380,6 +1409,15 @@ function renderGuideTabContent(e, tab, defaultNote=''){
     `;
   }
   const cached = cachedSolutions[e.id];
+  if(cached && isHomeworkExercise(e)){
+    return `
+      <span class="tag ok-tag">📘 Razlaga po korakih</span>
+      <h2 style="margin-top:10px">${esc(e.title)}</h2>
+      <p class="small" style="margin-top:10px">${fmtText(cached.explain || 'Ponovno preberi korake in preveri vsak del programa posebej.')}</p>
+      <div class="guide-note"><b>Poskusi še enkrat</b><p>Celotne kode ne prikažemo. Uporabi korake in namig ter poskusi nalogo rešiti samostojno.</p></div>
+      <button type="button" class="ghost sm" style="margin-top:8px" onclick="switchGuideTab('${esc(e.id)}','task')">← Nazaj na navodila</button>
+    `;
+  }
   if(cached){
     return `
       <span class="tag ok-tag">‹/› Vzorčna rešitev</span>
@@ -1401,7 +1439,7 @@ function refreshSolTabLabel(id){
   if(!btn) return;
   const att = attempts[id] || 0;
   const unlocked = att >= 5 || done.includes(id) || activeRole === 'teacher';
-  btn.textContent = unlocked ? '‹/› Rešitev' : `🔒 Rešitev (${att}/5)`;
+  btn.textContent = isHomeworkExercise(exercises.find(x => x.id === id)) ? (unlocked ? '📘 Razlaga' : `🔒 Razlaga (${att}/5)`) : (unlocked ? '‹/› Rešitev' : `🔒 Rešitev (${att}/5)`);
 }
 async function switchGuideTab(id, tab){
   const e = exercises.find(x => x.id === id);
@@ -1440,7 +1478,9 @@ async function loadSolutionIntoTab(id){
     }
     if(!key) throw new Error('Rešitev ni na voljo. Najprej mora biti zabeleženih vsaj pet poskusov.');
     let solText = '';
-    if(e.type === 'fill'){
+    if(isHomeworkExercise(e)){
+      solText = '';
+    } else if(e.type === 'fill'){
       solText = e.code || '';
       (key.answers || []).forEach((a, i) => { solText = solText.replace('[' + (i + 1) + ']', a); });
     } else if(e.type === 'quiz' || e.type === 'predict'){
@@ -1452,7 +1492,7 @@ async function loadSolutionIntoTab(id){
     } else {
       solText = key.solution || ('Zahtevani elementi: ' + (key.required || []).join(', '));
     }
-    cachedSolutions[id] = { code: solText, explain: key.explain || '' };
+    cachedSolutions[id] = { code: isHomeworkExercise(e) ? '' : solText, explain: key.explain || e.explain || '' };
     if(body) body.innerHTML = renderGuideTabContent(e, 'sol');
   }catch(err){
     if(body) body.innerHTML = `<div class="feedback bad">${esc(err.message || String(err))}</div>
@@ -1581,7 +1621,7 @@ function openExercise(id){
   const actionsBlock = primaryActions
     ? `<div class="row">${primaryActions}<button type="button" class="ghost" onclick="switchGuideTab('${esc(e.id)}','hint')">💡 Namig</button></div>`
     : '';
-  const backLabel = activeNavContext.mode === 'mixed' ? '← Mešani izzivi' : '← Nazaj na temo';
+  const backLabel = activeNavContext.mode === 'mixed' ? '← Mešani izzivi' : (activeNavContext.mode === 'tasks' ? '← Domače naloge' : '← Nazaj na temo');
 
   $('view').innerHTML = `
     <div class="exercise-topline" style="margin-bottom:10px">
@@ -1695,8 +1735,10 @@ function previewTeacherExercise(id){
   if(activeRole !== 'teacher') return;
   const e = exercises.find(x => x.id === id);
   if(!e) return;
-  const sameTopic = exercises.filter(x => x.topic === e.topic && !String(x.id || '').toLowerCase().startsWith('sql'));
-  activeNavContext = {mode:'bank', topic:e.topic, ids:sameTopic.map(x => x.id)};
+  const sameTopic = isHomeworkExercise(e) ? homeworkExercisesOnly() : exercises.filter(x => x.topic === e.topic && !String(x.id || '').toLowerCase().startsWith('sql') && !isHomeworkExercise(x));
+  activeNavContext = isHomeworkExercise(e)
+    ? {mode:'tasks', topic:'Domače naloge', ids:sameTopic.map(x => x.id)}
+    : {mode:'bank', topic:e.topic, ids:sameTopic.map(x => x.id)};
   openExercise(id);
 }
 function normalizedPyOutput(value){
@@ -1973,16 +2015,44 @@ function showMixedLab(){
 function showTasks(){
   nav('tasks');
   setTitleBar('Domače naloge');
+  const items = homeworkExercisesOnly();
+  const completed = items.filter(e => done.includes(e.id)).length;
+  activeNavContext = {mode:'tasks', topic:'Domače naloge', ids:items.map(e => e.id)};
+  const isTeacher = activeRole === 'teacher';
   $('view').innerHTML = `
     <span class="tag">Python · samostojno delo</span>
     <h2 style="margin-top:8px">Domače naloge</h2>
-    <p class="muted small">Ta prostor je ločen od zbirke vaj. Tukaj bodo prikazane domače naloge, ki jih učitelj dodeli tvojemu razredu.</p>
-    <div class="task-empty">
-      <div class="task-icon">📝</div>
-      <h3>Prostor za domače naloge</h3>
-      <p class="task-note">Vsaka naloga bo razdeljena na jasne korake s postopnimi namigi in povezavami do vaj, ki ste jih že reševali pri pouku.</p>
-      <span class="tag">Trenutno ni dodeljenih domačih nalog</span>
-    </div>
+    <p class="muted small">Naloge reši po vrsti. Vsaka naloga ima kratka navodila, korake in namig, ki ti pomaga, ne da bi ti pokazal celotno kodo.</p>
+    ${isTeacher ? '<div class="feedback hint">Učiteljski predogled: naloge lahko zaženeš in preveriš. Poskusi se ne shranijo.</div>' : ''}
+    ${items.length ? `
+      <div class="homework-summary">
+        <div class="cardtask"><b>${items.length}</b><div class="small muted">Domačih nalog</div></div>
+        <div class="cardtask"><b>${isTeacher ? '—' : completed}</b><div class="small muted">Opravljenih</div></div>
+        <div class="cardtask"><b>${isTeacher ? 'Predogled' : Math.round(completed / items.length * 100) + '%'}</b><div class="small muted">Napredek</div></div>
+      </div>
+      ${!isTeacher ? `<div class="progress" style="margin:8px 0 14px"><div style="width:${completed / items.length * 100}%"></div></div>` : ''}
+      <div class="stack">
+        ${items.map((e, i) => {
+          const isDone = !isTeacher && done.includes(e.id);
+          return `<div class="catalog-exercise homework-card">
+            <div class="details">
+              <b>${i + 1}. ${esc(e.title.replace(/^\d+\.\s*/,''))}</b>
+              <small>${esc(exerciseLevelLabel(e))} · ${esc(typeLabel(e.type))}</small>
+              <span class="task-status tag ${isDone ? 'ok-tag' : ''}">${isTeacher ? 'Učiteljski predogled' : (isDone ? '✓ Opravljeno' : 'Za rešiti')}</span>
+            </div>
+            <button type="button" onclick="openExercise('${esc(e.id)}')">${isDone ? 'Ponovi nalogo' : 'Odpri nalogo'}</button>
+          </div>`;
+        }).join('')}
+      </div>
+    ` : `
+      <div class="task-empty">
+        <div class="task-icon">📝</div>
+        <h3>Domače naloge še niso naložene</h3>
+        <p class="task-note">Prijavi se kot učitelj in v razdelku »Učiteljsko okolje« uvozi datoteko JSON z domačimi nalogami. Ko jih uvoziš, bodo prikazane tukaj.</p>
+        <span class="tag">Ni še domačih nalog</span>
+      </div>
+    `}
+    <div class="homework-help"><b>Kako deluje?</b><p style="margin:5px 0 0;color:var(--muted)">Najprej preberi nalogo, nato sledi korakom. Če se zatakneš, odpri zavihek »Namig«. Ko končaš, klikni »Zaženi in preveri«.</p></div>
   `;
 }
 
