@@ -15,7 +15,7 @@
   --ink:#e5ecf7;
   --muted:#9fb0c7;
   --line:#334155;
-  --blue:#6495ED;
+  --blue:#5c8df6;
   --blue-soft:#243a5e;
   --green:#2dbb82;
   --green-soft:#15382e;
@@ -288,6 +288,7 @@ aside.sidebar .nav.active{background:#253d61;color:#fff;border-left-color:var(--
 .guide-tab-btn:hover{color:#fff;filter:none}
 .guide-tab-btn.active{color:#fff;border-bottom-color:var(--blue)}
 .guide-body{padding:14px 16px 18px}
+.schema-explorer-scroll{max-height:62vh;overflow:auto;overscroll-behavior:contain;padding-right:4px}
 .guide-body h2{font-size:19px;margin:10px 0 8px}
 .guide-body h3{font-size:12px;text-transform:uppercase;letter-spacing:.6px;color:#9cb2cf;margin:14px 0 6px}
 .guide-body p{margin:0 0 10px;line-height:1.62;white-space:pre-wrap}
@@ -737,6 +738,7 @@ table.admin-table th{background:#243247;color:#e5efff}
         <h3>Raziskovalec · SQL</h3>
         <button class="nav active" id="tabExercises" onclick="showExercises()">▤ Vaje SQL</button>
         <button class="nav" id="tabTasks" onclick="showTasks()">📝 Domače naloge</button>
+        <button class="nav" id="tabCheatsheet" onclick="showCheatsheet()">📖 Cheatsheet</button>
         <button class="nav" id="tabFree" onclick="showFreeLab()">⌨ Prosto okolje</button>
       </aside>
 
@@ -923,6 +925,7 @@ function resetSqlExerciseDraft(exId){
 
 let sqlCatalogSearch = '';
 let sqlCatalogStatus = 'all';
+let currentLearningSection = 'exercises';
 
 
 const SCHEMA = `CREATE TABLE dijaki(id INTEGER PRIMARY KEY,ime TEXT NOT NULL,priimek TEXT NOT NULL,starost INTEGER,oddelek TEXT,kraj TEXT,ocena REAL);CREATE TABLE predmeti(id INTEGER PRIMARY KEY,ime TEXT NOT NULL,ucitelj TEXT,ure INTEGER);CREATE TABLE vpisi(id INTEGER PRIMARY KEY,dijak_id INTEGER,predmet_id INTEGER,datum_vpisa TEXT,koncna_ocena REAL);CREATE TABLE izdelki(id INTEGER PRIMARY KEY,ime TEXT NOT NULL,kategorija TEXT,cena REAL,zaloga INTEGER);CREATE TABLE narocila(id INTEGER PRIMARY KEY,dijak_id INTEGER,datum_narocila TEXT,skupni_znesek REAL);INSERT INTO dijaki VALUES(1,'Anna','Rossi',16,'4A','Udine',8.5),(2,'Luca','Bianchi',17,'4A','Trieste',7),(3,'Sara','Verdi',16,'4B','Udine',9.2),(4,'Marco','Neri',18,'4A','Gorizia',6.5),(5,'Giulia','Gialli',17,'4B','Trieste',8),(6,'Paolo','Blu',16,'4C','Pordenone',5.5),(7,'Elena','Rosa',18,'4C','Udine',9.5),(8,'Davide','Costa',17,'4B','Gorizia',7.8),(9,'Marta','Fontana',16,'4A','Pordenone',6.8),(10,'Andrea','Marini',18,'4C','Trieste',8.8);INSERT INTO predmeti VALUES(1,'Podatkovne baze','Učitelj Verdi',30),(2,'Python','Učitelj Neri',24),(3,'Omrežja','Učitelj Rossi',20),(4,'Sistemi','Učitelj Bianchi',28);INSERT INTO vpisi VALUES(1,1,1,'2026-09-10',9),(2,1,2,'2026-09-11',8),(3,2,1,'2026-09-10',7),(4,3,1,'2026-09-12',10),(5,3,3,'2026-09-13',9),(6,4,2,'2026-09-11',6),(7,5,1,'2026-09-12',8),(8,6,4,'2026-09-14',6),(9,7,2,'2026-09-15',10),(10,8,3,'2026-09-13',8),(11,9,4,'2026-09-14',7),(12,10,1,'2026-09-16',9);INSERT INTO izdelki VALUES(1,'Miška','Dodatki',15.9,25),(2,'Tipkovnica','Dodatki',29.9,12),(3,'Monitor','Video',159,5),(4,'Kabel HDMI','Dodatki',8.5,40),(5,'Spletna kamera','Video',45,9),(6,'SSD','Pomnilnik',79.9,15),(7,'USB 32GB','Pomnilnik',12,30),(8,'Prenosnik','Računalniki',699,3),(9,'Usmerjevalnik','Omrežje',59,7),(10,'Mikrofon','Zvok',39.5,11);INSERT INTO narocila VALUES(1,1,'2026-10-01',45.8),(2,2,'2026-10-02',159),(3,1,'2026-10-04',79.9),(4,3,'2026-10-05',29.9),(5,5,'2026-10-06',699),(6,7,'2026-10-07',15.9),(7,8,'2026-10-08',98.5),(8,10,'2026-10-09',59);`;
@@ -991,17 +994,17 @@ function buildSchemaExplorerHtml(){
   const db = newDB();
   try{
     schemaSnapshotHtml = `
-      <p class="small muted" style="margin:0 0 10px">Klikni na ime tabele ali stolpca, da ga takoj vstaviš v urejevalnik. Odpri tabelo za predogled prvih 3 vrstic.</p>
+      <p class="small muted" style="margin:0 0 10px">Klikni na ime tabele ali stolpca, da ga takoj vstaviš v urejevalnik. Predogled prikazuje vse vrstice in stolpce; po potrebi se pomakni vodoravno ali navpično.</p>
       ${SCHEMA_META.map((tbl, idx) => {
         const info = db.exec(`PRAGMA table_info(${tbl.name});`)[0]?.values || [];
         const cnt = db.exec(`SELECT COUNT(*) FROM ${tbl.name};`)[0]?.values?.[0]?.[0] || 0;
-        const sample = db.exec(`SELECT * FROM ${tbl.name} LIMIT 3;`)[0];
+        const sample = db.exec(`SELECT * FROM ${tbl.name};`)[0];
         const colChips = info.map(c => {
           const colName = c[1], colType = c[2], isPk = c[5] === 1, fk = tbl.fks[colName];
           const badge = isPk ? '<span class="key-badge">PK</span>' : (fk ? `<span class="fk-badge" title="Tuji ključ → ${esc(fk)}">FK</span>` : '');
           return `<button type="button" class="col-chip" title="${esc(colName)} (${esc(colType)})${fk ? ' → ' + fk : ''}" onclick="insertIntoSqlEditor('${esc(colName)}')">${esc(colName)}${badge}</button>`;
         }).join('');
-        const sampleHtml = sample ? renderSqlTableHtml(JSON.stringify({columns:sample.columns, rows:sample.values}), {compact:true, hideCount:true}) : '';
+        const sampleHtml = sample ? renderSqlTableHtml(JSON.stringify({columns:sample.columns, rows:sample.values}), {compact:true, hideCount:true, maxRows:Infinity}) : '';
         return `
           <details class="schema-card" ${idx === 0 ? 'open' : ''}>
             <summary>
@@ -1010,7 +1013,7 @@ function buildSchemaExplorerHtml(){
             </summary>
             <div class="schema-card-body">
               <div class="schema-cols">${colChips}</div>
-              ${sampleHtml}
+              <div class="schema-explorer-scroll">${sampleHtml}</div>
             </div>
           </details>`;
       }).join('')}
@@ -1043,7 +1046,7 @@ function renderSqlTableHtml(raw, opts = {}){
   let o;
   try{ o = JSON.parse(raw); }catch(_){ return `<pre class="code" style="margin:0">${esc(raw)}</pre>`; }
   if(!o || !Array.isArray(o.columns)) return `<pre class="code" style="margin:0">${esc(raw)}</pre>`;
-  const maxRows = opts.maxRows || 100;
+  const maxRows = opts.maxRows === Infinity ? Infinity : (opts.maxRows || 100);
   const shownRows = o.rows.slice(0, maxRows);
   const bodyRows = shownRows.length
     ? shownRows.map(r => `<tr>${r.map(v => v === null ? '<td><span class="null-pill">NULL</span></td>' : `<td>${esc(v)}</td>`).join('')}</tr>`).join('')
@@ -1051,7 +1054,7 @@ function renderSqlTableHtml(raw, opts = {}){
   const countNote = opts.hideCount ? '' : `<div class="row-count-note"><span>Število vrstic: <b>${o.rows.length}</b>${o.rows.length > maxRows ? ` (prikazanih prvih ${maxRows})` : ''}</span><span>Stolpcev: ${o.columns.length}</span></div>`;
   return `
     <div class="sql-table-wrap">
-      <table class="sql-table">
+      <table class="sql-table" style="min-width:max-content">
         <thead><tr>${o.columns.map(c => `<th>${esc(c)}</th>`).join('')}</tr></thead>
         <tbody>${bodyRows}</tbody>
       </table>
@@ -1187,6 +1190,7 @@ async function loadExercises(){
       const merged = {...x, ...(x.content || {})};
       merged.type = merged.type || x.exercise_type || 'lab';
       merged.level = sqlLevelLabel(merged);
+      merged.homework = merged.homework === true;
       return merged;
     });
 }
@@ -1214,7 +1218,7 @@ function updateProgress(){
   $('progressBar').style.width = p + '%';
 }
 function tabs(which){
-  const map = {ex:'tabExercises', tasks:'tabTasks', free:'tabFree'};
+  const map = {ex:'tabExercises', tasks:'tabTasks', cheatsheet:'tabCheatsheet', free:'tabFree'};
   Object.entries(map).forEach(([k, id]) => {
     const el = $(id);
     if(el) el.classList.toggle('active', k === which);
@@ -1233,19 +1237,21 @@ async function switchExerciseProgram(program){
    CATALOG: 3 LEVELS & ORDERED TOPICS (TOPIC-PRESERVING)
    ========================================================= */
 function availableSqlLevels(){
-  const found = new Set(exercises.map(sqlLevelLabel));
+  const found = new Set(exercises.filter(e => !e.homework).map(sqlLevelLabel));
   const ordered = LEVEL_ORDER.filter(l => found.has(l));
   [...found].forEach(l => { if(!ordered.includes(l)) ordered.push(l); });
   return ordered.length ? ordered : ['Osnovna raven'];
 }
 function showExercises(preserveTopic = false){
+  currentLearningSection = 'exercises';
   tabs('ex');
   if(!preserveTopic) selectedTopic = null;
   setTitleBar('Vaje SQL');
   const levels = availableSqlLevels();
   if(!levels.includes(selectedLevel)) selectedLevel = levels[0];
   const tag = teacherPreviewMode ? 'Učiteljski način · prosto preizkušanje' : 'SQL · zbirka vaj';
-  const completedAll = exercises.filter(e => progress[e.id]?.completed).length;
+  const catalogExercises = exercises.filter(e => !e.homework);
+  const completedAll = catalogExercises.filter(e => progress[e.id]?.completed).length;
 
   $('view').innerHTML = `
     <span class="tag">${tag}</span>
@@ -1253,7 +1259,7 @@ function showExercises(preserveTopic = false){
     <p class="muted small">Izberi učno raven in nato temo. Teme sledijo didaktičnemu vrstnemu redu, do vseh pa lahko dostopaš kadarkoli.</p>
     <div class="level-tabs">
       ${levels.map(lvl => {
-        const items = exercises.filter(e => sqlLevelLabel(e) === lvl);
+        const items = catalogExercises.filter(e => sqlLevelLabel(e) === lvl);
         const comp = items.filter(e => progress[e.id]?.completed).length;
         return `<button type="button" class="level-tab ${lvl === selectedLevel ? 'active' : ''}" onclick='selectSqlLevel(${JSON.stringify(lvl)})'>
           <span>${esc(lvl)}</span>
@@ -1268,7 +1274,7 @@ function showExercises(preserveTopic = false){
         <option value="todo" ${sqlCatalogStatus === 'todo' ? 'selected' : ''}>Samo nerešene</option>
         <option value="done" ${sqlCatalogStatus === 'done' ? 'selected' : ''}>Samo opravljene</option>
       </select>`}
-      <span class="tag ok-tag">${teacherPreviewMode ? (exercises.length + ' vaj') : `✓ ${completedAll} / ${exercises.length}`}</span>
+      <span class="tag ok-tag">${teacherPreviewMode ? (catalogExercises.length + ' vaj') : `✓ ${completedAll} / ${catalogExercises.length}`}</span>
     </div>
     <div id="filterSummary" class="filter-summary"></div>
     <div id="exerciseList"></div>
@@ -1286,7 +1292,7 @@ function renderExercises(){
 
   if(q){
     const hits = exercises
-      .filter(e => statusMatch(e) && (
+      .filter(e => !e.homework && statusMatch(e) && (
         String(e.title || '').toLowerCase().includes(q) ||
         String(e.topic || '').toLowerCase().includes(q) ||
         String(e.prompt || '').toLowerCase().includes(q)
@@ -1313,7 +1319,7 @@ function renderExercises(){
   }
 
   const list = exercises
-    .filter(e => sqlLevelLabel(e) === selectedLevel && statusMatch(e))
+    .filter(e => !e.homework && sqlLevelLabel(e) === selectedLevel && statusMatch(e))
     .sort((a, b) => Number(a.sort_order || 0) - Number(b.sort_order || 0));
 
   if(selectedTopic && !list.some(e => e.topic === selectedTopic)) selectedTopic = null;
@@ -1376,19 +1382,44 @@ function openSqlTopic(topic){ selectedTopic = topic; renderExercises(); }
 function backToSqlTopics(){ selectedTopic = null; renderExercises(); }
 
 function showTasks(){
+  currentLearningSection = 'homework';
   tabs('tasks');
   setTitleBar('Domače naloge');
+  const tasks = exercises.filter(e => e.homework && sqlLevelLabel(e) === 'Osnovna raven')
+    .sort((a,b) => Number(a.sort_order || 0) - Number(b.sort_order || 0));
   $('view').innerHTML = `
     <span class="tag">SQL · samostojno delo</span>
     <h2 style="margin-top:8px">Domače naloge</h2>
-    <p class="muted small">Ta prostor je ločen od zbirke vaj. Tukaj bodo prikazane domače naloge, ki jih učitelj dodeli tvojemu razredu.</p>
-    <div class="task-empty">
-      <div class="task-icon">📝</div>
-      <h3>Prostor za domače naloge</h3>
-      <p class="task-note">Vsaka naloga bo razdeljena na korake, z vodilnimi navodili, postopnimi namigi in povezavami do vaj SQL, ki ste jih že reševali pri pouku.</p>
-      <span class="tag">Trenutno ni dodeljenih domačih nalog</span>
-    </div>
+    <p class="muted small">Naloge za začetno raven. Reši jih po korakih; kratka navodila ti pomagajo, ne da bi razkrila celotno rešitev.</p>
+    ${tasks.length ? `<div class="stack">${tasks.map((e,i) => {
+      const done = !!progress[e.id]?.completed, attempts = progress[e.id]?.attempts || 0;
+      const badge = teacherPreviewMode ? '<span class="tag">Predogled</span>' : (done ? '<span class="tag ok-tag">✓ Opravljeno</span>' : (attempts ? `<span class="tag warn-tag">${attempts} poskusov</span>` : '<span class="tag">Za rešiti</span>'));
+      return `<div class="catalog-exercise"><div class="details"><b>${i+1}. ${esc(e.title)}</b><small>${esc(e.topic)} · ${esc(sqlTypeLabel(e.type || e.exercise_type))}</small></div><div class="row">${badge}<button onclick="openExercise('${esc(e.id)}')">${teacherPreviewMode ? 'Preizkusi' : (done ? 'Ponovi' : 'Odpri')}</button></div></div>`;
+    }).join('')}</div>` : `<div class="task-empty"><div class="task-icon">📝</div><h3>Ni naloženih domačih nalog</h3><p class="task-note">Učitelj lahko naloži zbirko začetnih SQL nalog.</p></div>`}
   `;
+}
+function backToSqlCatalog(){
+  if(currentLearningSection === 'homework') showTasks();
+  else showExercises(true);
+}
+
+function showCheatsheet(){
+  currentLearningSection = 'cheatsheet';
+  tabs('cheatsheet');
+  setTitleBar('SQL Cheatsheet');
+  $('view').innerHTML = `
+    <span class="tag">SQLite · osnove</span><h2 style="margin-top:8px">SQL Cheatsheet</h2>
+    <p class="muted small">Kratek pregled ukazov, ki jih uporablja SQL Lab. Primeri veljajo za SQLite.</p>
+    <div class="stack" style="margin-top:12px">
+      <article class="cardtask"><h3>Izberi podatke: SELECT in FROM</h3><p>Povej, katere stolpce želiš videti in iz katere tabele.</p><pre class="code">SELECT ime, priimek\nFROM dijaki;</pre></article>
+      <article class="cardtask"><h3>Filtriraj vrstice: WHERE</h3><p>Prikaži le vrstice, ki izpolnijo pogoj. Besedilo zapiši v enojne narekovaje.</p><pre class="code">SELECT ime, ocena\nFROM dijaki\nWHERE ocena &gt;= 8;</pre></article>
+      <article class="cardtask"><h3>Uredi in omeji: ORDER BY, LIMIT</h3><p><code>ASC</code> pomeni naraščajoče, <code>DESC</code> padajoče.</p><pre class="code">SELECT ime, ocena\nFROM dijaki\nORDER BY ocena DESC\nLIMIT 5;</pre></article>
+      <article class="cardtask"><h3>Ustvari tabelo: CREATE TABLE</h3><p><code>INTEGER</code> za cela števila, <code>REAL</code> za decimalna števila in <code>TEXT</code> za besedilo.</p><pre class="code">CREATE TABLE knjige (\n  id INTEGER PRIMARY KEY,\n  naslov TEXT,\n  leto INTEGER\n);</pre></article>
+      <article class="cardtask"><h3>Dodaj stolpec: ALTER TABLE</h3><pre class="code">ALTER TABLE knjige\nADD COLUMN avtor TEXT;</pre></article>
+      <article class="cardtask"><h3>Vstavi več vrstic: INSERT INTO</h3><pre class="code">INSERT INTO knjige (id, naslov, leto)\nVALUES\n  (1, 'Mali princ', 1943),\n  (2, 'Hobit', 1937);</pre></article>
+      <article class="cardtask"><h3>Spremeni ali izbriši podatke</h3><p>Pred <code>UPDATE</code> ali <code>DELETE</code> preveri pogoj <code>WHERE</code>.</p><pre class="code">UPDATE knjige\nSET leto = 1950\nWHERE id = 1;\n\nDELETE FROM knjige\nWHERE id = 2;</pre></article>
+      <article class="cardtask"><h3>Združi pogoje in izračunaj</h3><pre class="code">WHERE ocena &gt;= 8 AND oddelek = '4A'\n\nSELECT COUNT(*) AS stevilo_dijakov\nFROM dijaki;</pre></article>
+    </div>`;
 }
 
 /* =========================================================
@@ -1670,7 +1701,7 @@ function sqlCompletionHtml(id){
   const hasNext = idx >= 0 && idx < ids.length - 1;
   return `<div class="row" style="margin-top:10px">
     <button onclick="nextExercise('${esc(id)}')">${hasNext ? 'Naslednja vaja →' : 'Konec teme · Nazaj na temo'}</button>
-    <button class="ghost" onclick="showExercises(true)">Nazaj na temo</button>
+    <button class="ghost" onclick="backToSqlCatalog()">Nazaj</button>
   </div>`;
 }
 function nextExercise(id){
@@ -1686,7 +1717,8 @@ function nextExercise(id){
 function openExercise(id){
   const e = exercises.find(x => x.id === id);
   if(!e) return;
-  tabs('ex');
+  currentLearningSection = e.homework ? 'homework' : 'exercises';
+  tabs(e.homework ? 'tasks' : 'ex');
   selectedLevel = sqlLevelLabel(e);
   selectedTopic = e.topic;
   const ctxIds = getTopicContextIds(id);
@@ -1726,7 +1758,7 @@ function openExercise(id){
 
   $('view').innerHTML = `
     <div class="exercise-topline" style="margin-bottom:10px">
-      <button type="button" class="ghost sm" onclick="showExercises(true)">← Nazaj na temo</button>
+      <button type="button" class="ghost sm" onclick="backToSqlCatalog()">← ${e.homework ? 'Nazaj na domače naloge' : 'Nazaj na temo'}</button>
       <span>Vaja ${pos || 1} od ${ctxIds.length || exercises.length}</span>
     </div>
     <div class="exercise-workspace">
@@ -2096,7 +2128,7 @@ async function exportSQLExercises(){
         const content = r.content || {}, key = keyMap.get(r.id) || {};
         return {
           ...content, id:r.id, topic:r.topic, title:r.title, type:content.type || r.exercise_type || 'lab',
-          prompt:r.prompt, level:content.level || 'Osnovna raven', sort_order:Number(r.sort_order) || i + 1,
+          prompt:r.prompt, level:content.level || 'Osnovna raven', homework:content.homework === true, sort_order:Number(r.sort_order) || i + 1,
           is_published:r.is_published !== false, solution:key.solution, expectedOutput:key.expectedOutput, explain:key.explain || ''
         };
       })
@@ -2136,6 +2168,7 @@ async function importSQLExercises(){
             ...(e.content || {}),
             type: exerciseType,
             level,
+            homework: e.homework === true || e.content?.homework === true,
             starter: e.starter ?? e.content?.starter ?? '',
             hint: e.hint ?? e.content?.hint ?? '',
             options: e.options ?? e.content?.options ?? null,
