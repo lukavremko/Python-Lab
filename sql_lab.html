@@ -689,6 +689,15 @@ table.admin-table th{background:#243247;color:#e5efff}
 }
 .theme-btn:hover{background:#2d405e}
 
+.online-test-wrap{max-width:980px;margin:4vh auto}
+.online-test-task{margin-top:12px;padding:14px;background:var(--panel-2);border:1px solid var(--line);border-radius:9px}
+.online-test-task textarea{min-height:110px;font:13px/1.55 ui-monospace,SFMono-Regular,Consolas,monospace;resize:vertical}
+.online-test-output{margin-top:8px;min-height:24px;padding:9px;border-radius:7px;background:var(--code-bg);border:1px solid var(--line);white-space:pre-wrap;overflow:auto;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace}
+.online-test-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.test-countdown{font-variant-numeric:tabular-nums;font-weight:750}
+.test-code-list{min-height:130px;font:14px/1.8 ui-monospace,SFMono-Regular,Consolas,monospace}
+@media(max-width:700px){.online-test-wrap{margin:12px auto}.online-test-task{padding:10px}}
+
 </style>
 </head>
 <body>
@@ -710,6 +719,7 @@ table.admin-table th{background:#243247;color:#e5efff}
     <label for="nickname">Ime ali vzdevek</label>
     <input id="nickname" maxlength="24" placeholder="Tvoj vzdevek" onkeydown="if(event.key==='Enter')enterStudent()">
     <button id="enterBtn" style="width:100%;margin-top:14px" onclick="enterStudent()">Vstopi v laboratorij</button>
+    <button class="secondary" style="width:100%;margin-top:8px" onclick="showOnlineTest()">📝 Spletno preverjanje SQL</button>
     <button class="ghost" style="width:100%;margin-top:8px" onclick="showTeacherLogin()">Prijava za učitelje</button>
     <p id="loginError" class="small" style="color:var(--red);margin-top:10px" role="alert"></p>
   </section>
@@ -740,6 +750,7 @@ table.admin-table th{background:#243247;color:#e5efff}
         <button class="nav" id="tabTasks" onclick="showTasks()">📝 Domače naloge</button>
         <button class="nav" id="tabCheatsheet" onclick="showCheatsheet()">📖 Cheatsheet</button>
         <button class="nav" id="tabFree" onclick="showFreeLab()">⌨ Prosto okolje</button>
+        <button class="nav" id="tabOnlineTest" onclick="showOnlineTest()">📝 Preverjanje</button>
       </aside>
 
       <div class="vsc-view-wrap">
@@ -750,6 +761,28 @@ table.admin-table th{background:#243247;color:#e5efff}
         </div>
         <section class="panel" id="view"></section>
       </div>
+    </div>
+  </section>
+
+  <section id="onlineTest" class="hidden online-test-wrap">
+    <div class="panel">
+      <div class="row between">
+        <div><span class="tag">Preverjanje znanja · SQL</span><h2 style="margin-top:8px">Spletno preverjanje</h2></div>
+        <button class="ghost sm" onclick="closeOnlineTest()">Nazaj</button>
+      </div>
+      <p class="muted small">Za vstop potrebuješ enkratno kodo učitelja. Koda poteče po eni uri in jo lahko uporabiš samo enkrat. Po vstopu imaš 20 minut za reševanje. Vpiši ime in priimek, kot sta zapisana pri pouku.</p>
+      <div id="onlineTestLogin">
+        <div class="grid2">
+          <div><label for="testFirstName">Ime</label><input id="testFirstName" maxlength="50" autocomplete="given-name"></div>
+          <div><label for="testLastName">Priimek</label><input id="testLastName" maxlength="50" autocomplete="family-name"></div>
+        </div>
+        <label for="testAccessCode">Enkratna vstopna koda</label>
+        <input id="testAccessCode" maxlength="8" autocomplete="one-time-code" placeholder="Npr. A2BC3DEF" oninput="this.value=this.value.toUpperCase()" onkeydown="if(event.key==='Enter')startOnlineTest()">
+        <button id="testStartButton" style="width:100%;margin-top:12px" onclick="startOnlineTest()">Vstopi v preverjanje</button>
+        <p id="testLoginMessage" class="small" role="alert" style="margin-top:8px;color:var(--red)"></p>
+      </div>
+      <div id="onlineTestActive" class="hidden"></div>
+      <div id="onlineTestDone" class="hidden" role="status" style="margin-top:12px"></div>
     </div>
   </section>
 
@@ -843,6 +876,9 @@ function clearActiveStudentForThisTab(){
 const teacherSb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
   auth: { persistSession:true, autoRefreshToken:true, detectSessionInUrl:false, storageKey:'pythonlab_teacher_auth' }
 });
+const sqlTestSb = supabase.createClient(SUPABASE_URL, SUPABASE_KEY, {
+  auth: { persistSession:false, autoRefreshToken:false, detectSessionInUrl:false, storageKey:'sql_test_public' }
+});
 
 let studentId = null, classId = null, className = '', studentName = '', courseType = 'sql';
 let exercises = [], progress = {}, SQL = null, teacherUser = null, teacherClasses = [];
@@ -927,6 +963,14 @@ let sqlCatalogSearch = '';
 let sqlCatalogStatus = 'all';
 let currentLearningSection = 'exercises';
 
+const SQL_TEST_STORAGE_KEY = 'sql_lab_online_test_session_v1';
+const SQL_TEST_TASKS = [
+  {id:'select_students', title:'1. Dijaki in ocene', prompt:"Iz tabele dijaki izpiši ime, priimek in ocena dijakov iz oddelka '4A', ki imajo oceno vsaj 8. Rezultate uredi po oceni od najvišje do najnižje."},
+  {id:'select_products', title:'2. Izdelki in cene', prompt:"Iz tabele izdelki izpiši ime in cena izdelkov v kategoriji 'Dodatki'. Uredi jih od najcenejšega do najdražjega."},
+  {id:'create_table', title:'3. Ustvarjanje in spreminjanje tabele', prompt:'Ustvari tabelo knjige s stolpci id (INTEGER PRIMARY KEY), naslov (TEXT NOT NULL) in leto (INTEGER). Z ALTER TABLE dodaj stolpec avtor (TEXT), nato z enim ukazom INSERT INTO vstavi eno knjigo po izbiri.'}
+];
+let onlineTestSession = null, onlineTestTimer = null, onlineTestReturnToApp = false, onlineTestReturnNavId = null;
+
 
 const SCHEMA = `CREATE TABLE dijaki(id INTEGER PRIMARY KEY,ime TEXT NOT NULL,priimek TEXT NOT NULL,starost INTEGER,oddelek TEXT,kraj TEXT,ocena REAL);CREATE TABLE predmeti(id INTEGER PRIMARY KEY,ime TEXT NOT NULL,ucitelj TEXT,ure INTEGER);CREATE TABLE vpisi(id INTEGER PRIMARY KEY,dijak_id INTEGER,predmet_id INTEGER,datum_vpisa TEXT,koncna_ocena REAL);CREATE TABLE izdelki(id INTEGER PRIMARY KEY,ime TEXT NOT NULL,kategorija TEXT,cena REAL,zaloga INTEGER);CREATE TABLE narocila(id INTEGER PRIMARY KEY,dijak_id INTEGER,datum_narocila TEXT,skupni_znesek REAL);INSERT INTO dijaki VALUES(1,'Anna','Rossi',16,'4A','Udine',8.5),(2,'Luca','Bianchi',17,'4A','Trieste',7),(3,'Sara','Verdi',16,'4B','Udine',9.2),(4,'Marco','Neri',18,'4A','Gorizia',6.5),(5,'Giulia','Gialli',17,'4B','Trieste',8),(6,'Paolo','Blu',16,'4C','Pordenone',5.5),(7,'Elena','Rosa',18,'4C','Udine',9.5),(8,'Davide','Costa',17,'4B','Gorizia',7.8),(9,'Marta','Fontana',16,'4A','Pordenone',6.8),(10,'Andrea','Marini',18,'4C','Trieste',8.8);INSERT INTO predmeti VALUES(1,'Podatkovne baze','Učitelj Verdi',30),(2,'Python','Učitelj Neri',24),(3,'Omrežja','Učitelj Rossi',20),(4,'Sistemi','Učitelj Bianchi',28);INSERT INTO vpisi VALUES(1,1,1,'2026-09-10',9),(2,1,2,'2026-09-11',8),(3,2,1,'2026-09-10',7),(4,3,1,'2026-09-12',10),(5,3,3,'2026-09-13',9),(6,4,2,'2026-09-11',6),(7,5,1,'2026-09-12',8),(8,6,4,'2026-09-14',6),(9,7,2,'2026-09-15',10),(10,8,3,'2026-09-13',8),(11,9,4,'2026-09-14',7),(12,10,1,'2026-09-16',9);INSERT INTO izdelki VALUES(1,'Miška','Dodatki',15.9,25),(2,'Tipkovnica','Dodatki',29.9,12),(3,'Monitor','Video',159,5),(4,'Kabel HDMI','Dodatki',8.5,40),(5,'Spletna kamera','Video',45,9),(6,'SSD','Pomnilnik',79.9,15),(7,'USB 32GB','Pomnilnik',12,30),(8,'Prenosnik','Računalniki',699,3),(9,'Usmerjevalnik','Omrežje',59,7),(10,'Mikrofon','Zvok',39.5,11);INSERT INTO narocila VALUES(1,1,'2026-10-01',45.8),(2,2,'2026-10-02',159),(3,1,'2026-10-04',79.9),(4,3,'2026-10-05',29.9),(5,5,'2026-10-06',699),(6,7,'2026-10-07',15.9),(7,8,'2026-10-08',98.5),(8,10,'2026-10-09',59);`;
 
@@ -973,6 +1017,188 @@ function runSQL(code, verifySql = ''){
     return { raw: JSON.stringify({columns:r.columns, rows:r.values}), autoVerified };
   }finally{
     db.close();
+  }
+}
+
+/* =========================================================
+   ONE-TIME ONLINE SQL TEST
+   ========================================================= */
+function showOnlineTest(){
+  onlineTestReturnToApp = !$('app').classList.contains('hidden');
+  onlineTestReturnNavId = ['tabExercises','tabTasks','tabCheatsheet','tabFree'].find(id=>$(id)?.classList.contains('active')) || null;
+  ['tabExercises','tabTasks','tabCheatsheet','tabFree','tabOnlineTest'].forEach(id=>$(id)?.classList.remove('active'));
+  $('tabOnlineTest')?.classList.add('active');
+  $('login').classList.add('hidden'); $('app').classList.add('hidden'); $('teacher').classList.add('hidden');
+  $('onlineTest').classList.remove('hidden');
+  if(!onlineTestSession && !readOnlineTestSession()){
+    $('onlineTestLogin').classList.remove('hidden');
+    $('onlineTestActive').classList.add('hidden');
+    $('onlineTestDone').classList.add('hidden');
+    $('testLoginMessage').textContent='';
+    $('testStartButton').disabled=false; $('testStartButton').textContent='Vstopi v preverjanje';
+  }
+  restoreOnlineTest().catch(e => { $('testLoginMessage').textContent = e.message || String(e); });
+}
+function closeOnlineTest(){
+  $('onlineTest').classList.add('hidden');
+  if(onlineTestReturnToApp){
+    $('app').classList.remove('hidden');
+    ['tabExercises','tabTasks','tabCheatsheet','tabFree','tabOnlineTest'].forEach(id=>$(id)?.classList.remove('active'));
+    if(onlineTestReturnNavId) $(onlineTestReturnNavId)?.classList.add('active');
+  }
+  else $('login').classList.remove('hidden');
+  onlineTestReturnToApp = false; onlineTestReturnNavId = null;
+}
+function readOnlineTestSession(){
+  try{
+    const raw = sessionStorage.getItem(SQL_TEST_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : null;
+  }catch(_){ return null; }
+}
+function saveOnlineTestSession(){
+  if(onlineTestSession) sessionStorage.setItem(SQL_TEST_STORAGE_KEY, JSON.stringify(onlineTestSession));
+}
+async function restoreOnlineTest(){
+  if(onlineTestSession) return;
+  const saved = readOnlineTestSession();
+  if(!saved || !saved.attemptToken || !saved.deadlineAt || saved.submitted) return;
+  onlineTestSession = saved;
+  await initEngine();
+  renderOnlineTest();
+}
+async function startOnlineTest(){
+  const firstName = $('testFirstName').value.trim().replace(/\s+/g,' ');
+  const lastName = $('testLastName').value.trim().replace(/\s+/g,' ');
+  const code = $('testAccessCode').value.trim().toUpperCase();
+  const message = $('testLoginMessage');
+  message.textContent = '';
+  if(!firstName || !lastName || !code){ message.textContent = 'Vnesi ime, priimek in vstopno kodo.'; return; }
+  const button = $('testStartButton'); button.disabled = true; button.textContent = 'Preverjam kodo …';
+  try{
+    await initEngine();
+    const {data, error} = await sqlTestSb.functions.invoke('start-sql-test', {body:{firstName,lastName,code}});
+    if(error) throw error;
+    if(!data?.attemptToken || !data?.expiresAt) throw new Error(data?.error || 'Strežnik ni vrnil veljavnega dostopa.');
+    onlineTestSession = {
+      attemptToken:data.attemptToken,
+      expiresAt:data.expiresAt,
+      firstName,
+      lastName,
+      deadlineAt:Date.now() + 20 * 60 * 1000,
+      answers:{},
+      submitted:false,
+      timedOut:false
+    };
+    $('testAccessCode').value='';
+    saveOnlineTestSession();
+    await initEngine();
+    renderOnlineTest();
+  }catch(e){
+    message.textContent = e.message || 'Koda ni veljavna, je potekla ali je bila že uporabljena.';
+    button.disabled = false; button.textContent = 'Vstopi v preverjanje';
+  }
+}
+function renderOnlineTest(){
+  if(!onlineTestSession) return;
+  $('onlineTestLogin').classList.add('hidden');
+  $('onlineTestDone').classList.add('hidden');
+  $('onlineTestActive').classList.remove('hidden');
+  $('onlineTestActive').innerHTML = `
+    <div class="row between" style="margin-top:12px">
+      <div><b>${esc(onlineTestSession.firstName)} ${esc(onlineTestSession.lastName)}</b><div class="small muted">Odgovori se oddajo skupaj ob koncu.</div></div>
+      <div class="tag warn-tag">Preostali čas: <span id="onlineTestCountdown" class="test-countdown">20:00</span></div>
+    </div>
+    ${SQL_TEST_TASKS.map((task,i)=>`<article class="online-test-task">
+      <h3>${esc(task.title)}</h3><p class="small">${esc(task.prompt)}</p>
+      <label for="onlineTestSql${i}">Tvoja poizvedba SQL</label>
+      <textarea id="onlineTestSql${i}" spellcheck="false" autocomplete="off" autocapitalize="off" placeholder="Napiši ukaz SQL …">${esc(onlineTestSession.answers?.[task.id]?.sql || '')}</textarea>
+      <div class="online-test-actions"><button class="secondary sm" onclick="runOnlineTestTask(${i})">Preveri poizvedbo</button><span class="small muted">Preverjanje ne razkrije rešitve.</span></div>
+      <pre class="online-test-output" id="onlineTestOutput${i}" aria-live="polite">${esc(onlineTestSession.answers?.[task.id]?.output || 'Rezultat ukaza se prikaže tukaj.')}</pre>
+    </article>`).join('')}
+    <div class="online-test-actions" style="margin-top:14px">
+      <button id="onlineTestSubmit" onclick="submitOnlineTest(false)">Oddaj odgovore</button>
+      <span id="onlineTestSubmitMessage" class="small" role="status"></span>
+    </div>`;
+  SQL_TEST_TASKS.forEach((task,i)=>{
+    const ta = $(`onlineTestSql${i}`);
+    ta.addEventListener('input',()=>{
+      if(!onlineTestSession.answers) onlineTestSession.answers = {};
+      onlineTestSession.answers[task.id] = {...(onlineTestSession.answers[task.id] || {}), sql:ta.value};
+      saveOnlineTestSession();
+    });
+  });
+  if(onlineTestSession.timedOut) disableOnlineTestEditors();
+  updateOnlineTestCountdown();
+  if(onlineTestTimer) clearInterval(onlineTestTimer);
+  onlineTestTimer = setInterval(updateOnlineTestCountdown, 1000);
+}
+function disableOnlineTestEditors(){
+  SQL_TEST_TASKS.forEach((_,i)=>{ const el=$(`onlineTestSql${i}`); if(el) el.disabled=true; });
+}
+function updateOnlineTestCountdown(){
+  if(!onlineTestSession) return;
+  const seconds = Math.max(0, Math.ceil((onlineTestSession.deadlineAt - Date.now())/1000));
+  const timer = $('onlineTestCountdown');
+  if(timer) timer.textContent = `${String(Math.floor(seconds/60)).padStart(2,'0')}:${String(seconds%60).padStart(2,'0')}`;
+  if(seconds === 0 && !onlineTestSession.timedOut){
+    onlineTestSession.timedOut = true; saveOnlineTestSession(); disableOnlineTestEditors();
+    if(onlineTestTimer) clearInterval(onlineTestTimer);
+    submitOnlineTest(true);
+  }
+}
+function runOnlineTestTask(index){
+  if(!onlineTestSession || onlineTestSession.timedOut) return;
+  const currentTask = SQL_TEST_TASKS[index];
+  const currentSql = $(`onlineTestSql${index}`).value;
+  onlineTestSession.answers[currentTask.id] = {...(onlineTestSession.answers[currentTask.id] || {}),sql:currentSql};
+  saveOnlineTestSession();
+  const db = newDB();
+  try{
+    for(let i=0;i<index;i++){
+      const previous = onlineTestSession.answers?.[SQL_TEST_TASKS[i].id]?.sql || '';
+      if(previous.trim()) { try{ db.exec(previous); }catch(_){} }
+    }
+    if(!currentSql.trim()) throw new Error('Najprej napiši poizvedbo SQL.');
+    const results = db.exec(currentSql);
+    const last = results[results.length-1];
+    const output = last ? JSON.stringify({columns:last.columns,rows:last.values},null,2) : 'Ukaz je bil uspešno izveden.';
+    $(`onlineTestOutput${index}`).textContent = output;
+    onlineTestSession.answers[currentTask.id].output = output;
+  }catch(e){
+    const output = 'Napaka: ' + (e.message || String(e));
+    $(`onlineTestOutput${index}`).textContent = output;
+    onlineTestSession.answers[currentTask.id].output = output;
+  }finally{ db.close(); saveOnlineTestSession(); }
+}
+async function submitOnlineTest(timedOut){
+  if(!onlineTestSession || onlineTestSession.submitting) return;
+  const button = $('onlineTestSubmit');
+  const message = $('onlineTestSubmitMessage');
+  if(button){ button.disabled=true; button.textContent='Pošiljam odgovore …'; }
+  if(message) message.textContent = timedOut ? 'Čas je potekel. Shranjujem odgovore …' : '';
+  onlineTestSession.submitting = true;
+  SQL_TEST_TASKS.forEach((task,i)=>{
+    const ta=$(`onlineTestSql${i}`);
+    if(ta) onlineTestSession.answers[task.id] = {...(onlineTestSession.answers[task.id] || {}),sql:ta.value};
+  });
+  saveOnlineTestSession();
+  try{
+    const answers = SQL_TEST_TASKS.map(task=>({taskId:task.id,sql:String(onlineTestSession.answers?.[task.id]?.sql || '')}));
+    const {data,error} = await sqlTestSb.functions.invoke('submit-sql-test',{body:{attemptToken:onlineTestSession.attemptToken,answers}});
+    if(error) throw error;
+    if(!data?.submitted) throw new Error(data?.error || 'Oddaja ni bila potrjena.');
+    onlineTestSession.submitted = true;
+    sessionStorage.removeItem(SQL_TEST_STORAGE_KEY);
+    if(onlineTestTimer) clearInterval(onlineTestTimer);
+    $('onlineTestActive').classList.add('hidden');
+    const mailNote = data.emailSent ? ' Odgovori so bili poslani tudi učitelju po e-pošti.' : ' Odgovori so shranjeni; e-poštno obvestilo še ni nastavljeno.';
+    $('onlineTestDone').innerHTML = `<span class="tag ok-tag">Oddano</span><p>Hvala, ${esc(onlineTestSession.firstName)}. Tvoje odgovore smo shranili.${mailNote}</p>`;
+    $('onlineTestDone').classList.remove('hidden');
+    onlineTestSession = null;
+  }catch(e){
+    onlineTestSession.submitting = false;
+    if(button){ button.disabled=false; button.textContent='Ponovi oddajo'; }
+    if(message) message.textContent = (timedOut ? 'Čas je potekel. ' : '') + (e.message || 'Oddaja ni uspela. Poskusi znova.');
   }
 }
 
@@ -2071,6 +2297,18 @@ async function loadTeacherPanel(){
       </div>
     </div>
 
+    <div class="cardtask" style="margin-top:14px">
+      <h3>Enkratne kode za spletno preverjanje</h3>
+      <p class="muted small">Vsaka koda velja eno uro od izdaje in omogoči en vstop. Kode pripravi tik pred preverjanjem; prikažejo se samo enkrat.</p>
+      <div class="row">
+        <label for="sqlTestCodeCount" style="margin:0">Število kod</label>
+        <input id="sqlTestCodeCount" type="number" min="1" max="40" value="30" style="width:90px">
+        <button onclick="issueSqlTestCodes()">Ustvari kode</button>
+      </div>
+      <p id="sqlTestCodeMessage" class="small" role="status" style="margin-top:8px"></p>
+      <textarea id="sqlTestCodeList" class="test-code-list hidden" readonly aria-label="Ustvarjene enkratne kode"></textarea>
+    </div>
+
     <h3 style="margin-top:20px">Statistika po razredih</h3>
     <div style="overflow:auto">
       <table class="admin-table">
@@ -2091,6 +2329,23 @@ async function loadTeacherPanel(){
       </table>
     </div>
   `;
+}
+
+async function issueSqlTestCodes(){
+  const message = $('sqlTestCodeMessage'), list = $('sqlTestCodeList');
+  const count = Number($('sqlTestCodeCount')?.value || 0);
+  message.textContent = ''; list.value = ''; list.classList.add('hidden');
+  if(!Number.isInteger(count) || count < 1 || count > 40){ message.textContent = 'Izberi število kod med 1 in 40.'; return; }
+  try{
+    message.textContent = 'Ustvarjam kode …';
+    const {data,error} = await teacherSb.functions.invoke('issue-sql-test-codes',{body:{count}});
+    if(error) throw error;
+    if(!Array.isArray(data?.codes) || !data.codes.length) throw new Error(data?.error || 'Strežnik ni vrnil kod.');
+    list.value = data.codes.join('\n'); list.classList.remove('hidden');
+    const expires = data.expiresAt ? new Date(data.expiresAt).toLocaleString('sl-SI') : 'čez eno uro';
+    message.textContent = `${data.codes.length} kod je pripravljenih. Veljajo do ${expires}. Zdaj jih kopiraj ali natisni; pozneje jih ni mogoče znova prikazati.`;
+    list.focus(); list.select();
+  }catch(e){ message.textContent = e.message || 'Kod ni bilo mogoče ustvariti.'; }
 }
 
 async function exportSQLExercises(){
@@ -2274,7 +2529,11 @@ async function resumeSqlTeacherFromLink(){
 
 (async () => {
   const teacherOpened = await resumeSqlTeacherFromLink();
-  if(!teacherOpened) resumeSqlStudent();
+  if(!teacherOpened){
+    const savedTest=readOnlineTestSession();
+    if(savedTest?.attemptToken && !savedTest.submitted){ onlineTestReturnToApp=false; showOnlineTest(); }
+    else resumeSqlStudent();
+  }
 })();
 </script>
 </body>
