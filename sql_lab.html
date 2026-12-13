@@ -1191,7 +1191,11 @@ async function submitOnlineTest(timedOut){
     sessionStorage.removeItem(SQL_TEST_STORAGE_KEY);
     if(onlineTestTimer) clearInterval(onlineTestTimer);
     $('onlineTestActive').classList.add('hidden');
-    const mailNote = data.emailSent ? ' Odgovori so bili poslani tudi učitelju po e-pošti.' : ' Odgovori so shranjeni; e-poštno obvestilo še ni nastavljeno.';
+    const mailNote = data.emailSent
+      ? ' Odgovori so bili poslani tudi učitelju po e-pošti.'
+      : data.emailSetupNeeded
+        ? ' Odgovori so shranjeni; e-poštno pošiljanje še ni nastavljeno.'
+        : ' Odgovori so shranjeni, vendar e-poštnega obvestila ni bilo mogoče poslati. Učitelj naj preveri nastavitev pošte.';
     $('onlineTestDone').innerHTML = `<span class="tag ok-tag">Oddano</span><p>Hvala, ${esc(onlineTestSession.firstName)}. Tvoje odgovore smo shranili.${mailNote}</p>`;
     $('onlineTestDone').classList.remove('hidden');
     onlineTestSession = null;
