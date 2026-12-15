@@ -693,6 +693,8 @@ table.admin-table th{background:#243247;color:#e5efff}
 .online-test-task{margin-top:12px;padding:14px;background:var(--panel-2);border:1px solid var(--line);border-radius:9px}
 .online-test-task .editor-shell{margin:8px 0 6px}
 .online-test-task .editor-stage textarea.editor{min-height:200px}
+.online-test-book-list{margin:4px 0 8px;padding-left:28px;line-height:1.55}
+.online-test-book-list li{margin:3px 0}
 .online-test-output{margin-top:8px;min-height:40px;padding:9px;border-radius:7px;background:var(--code-bg);border:1px solid var(--line);overflow:auto;font:12px/1.45 ui-monospace,SFMono-Regular,Consolas,monospace}
 .online-test-output.err{color:#ffb8bd;border-color:#7d3340;white-space:pre-wrap}
 .online-test-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
@@ -1229,7 +1231,11 @@ async function submitOnlineTest(timedOut){
   });
   saveOnlineTestSession();
   try{
-    const answers = SQL_TEST_TASKS.map(task=>({taskId:task.id,sql:String(onlineTestSession.answers?.[task.id]?.sql || '')}));
+    const answers = SQL_TEST_TASKS.map(task=>({
+      taskId:task.id,
+      sql:String(onlineTestSession.answers?.[task.id]?.sql || ''),
+      ...(task.id==='create_table' ? {books:onlineTestSession.books || []} : {})
+    }));
     const {data,error} = await sqlTestSb.functions.invoke('submit-sql-test',{body:{attemptToken:onlineTestSession.attemptToken,answers}});
     if(error) throw error;
     if(!data?.submitted) throw new Error(data?.error || 'Oddaja ni bila potrjena.');
