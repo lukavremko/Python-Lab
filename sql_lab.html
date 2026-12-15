@@ -1212,6 +1212,7 @@ function runOnlineTestTask(index){
     onlineTestSession.answers[currentTask.id].output = output;
   }catch(e){
     const output = 'Napaka: ' + (e.message || String(e));
+    markSqlEditorError(`onlineTestSql${index}`,e);
     const panel=$(`onlineTestOutput${index}`);
     panel.className='online-test-output output-box err';
     panel.textContent=output;
