@@ -34,6 +34,15 @@ function makeEmailText(submission: Submission): string {
     const taskId = typeof answer.taskId === 'string' ? answer.taskId : '';
     const title = TASK_TITLES.get(taskId) || taskId || 'Naloga';
     lines.push(title);
+    if (taskId === 'create_table' && Array.isArray(answer.books)) {
+      lines.push('Dodeljene knjige:');
+      for (const book of answer.books.slice(0, 3)) {
+        const name = typeof book?.title === 'string' ? book.title.slice(0, 150) : 'Neznan naslov';
+        const author = typeof book?.author === 'string' ? book.author.slice(0, 100) : 'Neznan avtor';
+        const year = Number.isInteger(book?.year) ? String(book.year) : 'neznano leto';
+        lines.push('- ' + name + ' — ' + author + ' (' + year + ')');
+      }
+    }
     lines.push(typeof answer.sql === 'string' && answer.sql ? answer.sql : '(prazen odgovor)');
     lines.push('');
   }
