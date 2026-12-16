@@ -2667,11 +2667,10 @@ async function loadTeacherDashboard(){
         <p id="classCreateMessage" class="small muted"></p>
       </div>
       <div class="cardtask" style="margin-top:12px">
-        <h3>Enkratne kode za spletno preverjanje Python</h3>
-        <p class="small muted">Izberi število učencev in pripravi kode tik pred preverjanjem. Koda velja eno uro in se porabi ob prvem vstopu.</p>
-        <div class="row"><label for="pythonTestCodeCount">Število kod</label><input id="pythonTestCodeCount" type="number" min="1" max="40" value="15" style="max-width:100px"><button onclick="issuePythonTestCodes()">Ustvari kode</button></div>
+        <h3>Koda za spletno preverjanje Python</h3>
+        <p class="small muted">Določi eno kodo za razred. Velja 50 minut od izdaje in jo lahko v tem času uporabijo vsi učenci.</p>
+        <div class="row"><label for="pythonTestCodeInput">Koda</label><input id="pythonTestCodeInput" type="text" maxlength="48" value="preverjanje_informatika" style="max-width:360px" autocomplete="off"><button onclick="issuePythonTestCodes()">Aktiviraj za 50 minut</button></div>
         <p id="pythonTestCodeMessage" class="small" role="status" style="margin-top:8px"></p>
-        <textarea id="pythonTestCodeList" class="python-test-code-list hidden" readonly aria-label="Ustvarjene enkratne kode"></textarea>
       </div>
       <div class="cardtask" style="margin-top:12px">
         <h3>Zbirka vaj</h3>
@@ -2725,17 +2724,16 @@ function showIssuedCodes(className, codes){
   $('view').prepend(panel);
 }
 async function issuePythonTestCodes(){
-  const message=$('pythonTestCodeMessage'), list=$('pythonTestCodeList'), count=Number($('pythonTestCodeCount')?.value||0);
-  message.textContent='';list.value='';list.classList.add('hidden');
-  if(!Number.isInteger(count)||count<1||count>40){message.textContent='Izberi število kod med 1 in 40.';return;}
+  const message=$('pythonTestCodeMessage'),code=String($('pythonTestCodeInput')?.value||'').trim().toUpperCase();
+  message.textContent='';
+  if(!/^[A-Z0-9_]{3,48}$/.test(code)){message.textContent='Koda naj vsebuje 3–48 črk, številk ali podčrtajev.';return;}
   try{
-    message.textContent='Ustvarjam kode …';
-    const {data,error}=await teacherSb.functions.invoke('issue-python-test-codes',{body:{count}});if(error)throw error;
-    if(!Array.isArray(data?.codes)||!data.codes.length)throw new Error(data?.error||'Strežnik ni vrnil kod.');
-    list.value=data.codes.join('\n');list.classList.remove('hidden');
-    const expires=data.expiresAt?new Date(data.expiresAt).toLocaleString('sl-SI'):'čez eno uro';
-    message.textContent=`${data.codes.length} kod je pripravljenih. Veljajo do ${expires}. Zdaj jih kopiraj ali natisni; pozneje jih ni mogoče znova prikazati.`;list.focus();list.select();
-  }catch(e){message.textContent=e.message||'Kod ni bilo mogoče ustvariti.';}
+    message.textContent='Aktiviram kodo …';
+    const {data,error}=await teacherSb.functions.invoke('issue-python-test-codes',{body:{code}});if(error)throw error;
+    if(data?.code!==code)throw new Error(data?.error||'Strežnik ni potrdil kode.');
+    const expires=data.expiresAt?new Date(data.expiresAt).toLocaleString('sl-SI'):'';
+    message.textContent=`Koda ${code} je aktivna do ${expires}. V tem času jo lahko uporabijo vsi učenci.`;
+  }catch(e){message.textContent=e.message||'Kode ni bilo mogoče aktivirati.';}
 }
 async function copyStudentCodes(){
   const text = lastIssuedStudentCodes.map((c, i) => `${i + 1}\t${c}`).join('\n');
